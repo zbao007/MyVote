@@ -1,0 +1,108 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8" />
+<title>测试列表页</title>
+<link type="text/css" rel="stylesheet" href="css/style.css" />
+
+<script src="js/jquery.min.js" charset="utf-8"></script>
+<script type="text/javascript">
+	var MOCK_PREFIXES = ["登录","下单","支付","搜索","上传","导出"];
+	var MOCK_SUFFIXES = ["流程","校验","用例","场景","链路","回归"];
+	var MOCK_CATEGORIES = ["功能","接口","性能","兼容性","安全","回归"];
+	var MOCK_STATUSES = ["通过","失败","待执行","执行中"];
+
+	// 左侧补零到指定位数，用于生成 4 位编号与 2 位随机后缀
+	function pad(n, width) {
+		var s = String(n);
+		while (s.length < width) {
+			s = "0" + s;
+		}
+		return s;
+	}
+
+	// 每次调用重新随机，返回 8~12 条测试数据；不依赖 DOM，也不写任何存储
+	function genTestMocks() {
+		var count = 8 + Math.floor(Math.random() * 5);
+		var records = [];
+		for (var i = 0; i < count; i++) {
+			var prefix = MOCK_PREFIXES[Math.floor(Math.random() * MOCK_PREFIXES.length)];
+			var suffix = MOCK_SUFFIXES[Math.floor(Math.random() * MOCK_SUFFIXES.length)];
+			var category = MOCK_CATEGORIES[Math.floor(Math.random() * MOCK_CATEGORIES.length)];
+			var status = MOCK_STATUSES[Math.floor(Math.random() * MOCK_STATUSES.length)];
+			records.push({
+				id: "TC-" + pad(i + 1, 4),
+				name: prefix + suffix + " " + pad(Math.floor(Math.random() * 100), 2),
+				category: category,
+				status: status,
+				value: Math.floor(Math.random() * 1000),
+				description: "用于验证" + prefix + suffix + "相关行为的" + category + "测试数据。"
+			});
+		}
+		return records;
+	}
+
+	// 先清空列表再一次性写入，可重复调用而不会残留上一批条目
+	function renderTestMocks(records) {
+		var list = records || [];
+		var html = "";
+		for (var i = 0; i < list.length; i++) {
+			var item = list[i] || {};
+			var id = (typeof item.id === "string" && item.id.replace(/\s/g, "") !== "") ? item.id : "TC-0000";
+			var name = (typeof item.name === "string" && item.name.replace(/\s/g, "") !== "") ? item.name : "未命名条目";
+			var category = (typeof item.category === "string" && item.category.replace(/\s/g, "") !== "") ? item.category : "未分类";
+			var status = (typeof item.status === "string" && item.status.replace(/\s/g, "") !== "") ? item.status : "未知状态";
+			var value = (typeof item.value === "number" && isFinite(item.value) && item.value >= 0 && Math.floor(item.value) === item.value) ? item.value : 0;
+			var description = (typeof item.description === "string" && item.description.replace(/\s/g, "") !== "") ? item.description : "暂无描述";
+
+			html += '<li' + (i % 2 === 0 ? ' class="odd"' : '') + '>';
+			html += '<img src="images/1.jpg" alt="' + name + '" style="float:left; width:120px; margin-right:10px;" />';
+			html += '<h4>' + name + '</h4>';
+			html += '<p class="info">编号：' + id + ' ｜ 类别：' + category + ' ｜ 状态：' + status + ' ｜ 数值：' + value + '</p>';
+			html += '<p class="info">' + description + '</p>';
+			html += '</li>';
+		}
+		$("#list").empty();
+		$("#list").html(html);
+	}
+
+	$(function() {
+		// 登录校验与数据渲染串行：只有校验通过才生成并渲染，未登录时列表始终为空
+		$.ajax({
+			type: "post",
+			url: "voteSubject_getLoginUser.action",
+			dataType: "json",
+			success: function(data) {
+				if (data.code == 1) {
+					$("#loginuser").html(data.obj.uname);
+					renderTestMocks(genTestMocks());
+				} else {
+					alert("你还没有登录");
+					location.href = "login.html";
+				}
+			}
+		});
+	});
+</script>
+</head>
+<body>
+
+	<div id="header" class="wrap">
+		<img src="images/logo.gif" />
+	</div>
+	<div id="navbar" class="wrap">
+		<div class="profile">
+			您好，<span id="loginuser"></span>
+			 <span class="return"><a href="manage.html">返回列表</a></span>
+		</div>
+	</div>
+
+	<div id="vote" class="wrap">
+		<h2>测试列表页</h2>
+		<ul class="list" id="list">
+
+		</ul>
+	</div>
+	<div id="footer" class="wrap">源辰信息 &copy; 版权所有</div>
+</body>
+</html>
