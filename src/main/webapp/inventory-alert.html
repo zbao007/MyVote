@@ -1,0 +1,145 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8" />
+<title>库存预警看板</title>
+<link type="text/css" rel="stylesheet" href="css/style.css" />
+
+<script src="js/jquery.min.js" charset="utf-8"></script>
+<script type="text/javascript">
+	// 两个仓库的固定预警数据：各仓互不相同，切仓后不得残留上一仓的条目
+	var WAREHOUSE_ALERTS = {
+		"huadong": {
+			name: "华东仓",
+			items: [
+				{ name: "农夫山泉 550ml", stock: 4, level: "库存不足" },
+				{ name: "康师傅红烧牛肉面", stock: 12, level: "库存不足" },
+				{ name: "伊利纯牛奶 250ml", stock: 60, level: "临期" },
+				{ name: "心相印抽纸", stock: 8, level: "库存不足" },
+				{ name: "青岛啤酒 500ml", stock: 95, level: "临期" }
+			]
+		},
+		"huanan": {
+			name: "华南仓",
+			items: [
+				{ name: "统一冰红茶", stock: 3, level: "库存不足" },
+				{ name: "卫龙魔芋爽", stock: 15, level: "库存不足" },
+				{ name: "旺仔牛奶罐装", stock: 70, level: "临期" },
+				{ name: "怡宝纯净水 1.5L", stock: 20, level: "临期" }
+			]
+		}
+	};
+
+	// 页面内 mock 数据接口：模拟 300~800ms 网络延迟后异步回调，
+	// 返回结构与站点真实 .action 接口的 {code, msg, obj} 契约一致。
+	// 随机延迟用于制造「慢返回的旧请求后到」的乱序场景，验证请求序号防护
+	var MockApi = {
+		fetchAlerts: function(warehouseId, onResponse) {
+			var delay = 300 + Math.floor(Math.random() * 500);
+			setTimeout(function() {
+				var warehouse = WAREHOUSE_ALERTS[warehouseId];
+				if (!warehouse) {
+					onResponse({ code: 0, msg: "仓库不存在" });
+					return;
+				}
+				onResponse({ code: 1, obj: { warehouse: warehouse.name, items: warehouse.items } });
+			}, delay);
+		}
+	};
+
+	// 模块级请求序号：每次切换仓库 +1 并被本次请求捕获；
+	// 异步回调开头比对，过期请求（seq 落后于当前序号）直接丢弃，不写任何 DOM，
+	// 保证较早返回的请求不会覆盖当前仓库的数据
+	var reqSeq = 0;
+
+	// 切换仓库入口：序号自增后发起请求，并立即清空旧列表、显示加载状态
+	function loadAlerts(warehouseId) {
+		var seq = ++reqSeq;
+		$("#alert-count").text("");
+		$("#status").html("正在加载…");
+		$("#list").empty();
+		MockApi.fetchAlerts(warehouseId, function(resp) {
+			// 竞态防护：晚到的旧请求不再改动页面
+			if (seq !== reqSeq) {
+				return;
+			}
+			if (resp.code != 1 || !resp.obj) {
+				$("#status").html("加载失败：" + (resp.msg || "未知错误"));
+				return;
+			}
+			renderAlerts(resp.obj, seq);
+		});
+	}
+
+	// 列表与预警数量在同一回调内一次性写入，二者恒同源：
+	// 数量 = 当前仓库条目数，不会出现「列表已切、计数未切」
+	function renderAlerts(obj, seq) {
+		var items = (obj && obj.items) ? obj.items : [];
+		var html = "";
+		for (var i = 0; i < items.length; i++) {
+			var item = items[i] || {};
+			html += '<li' + (i % 2 === 0 ? ' class="odd"' : '') + '>';
+			html += '<img src="images/1.jpg" alt="' + item.name + '" style="float:left; width:120px; margin-right:10px;" />';
+			html += '<h4>' + obj.warehouse + ' · ' + item.name + '</h4>';
+			html += '<p class="info">当前库存：' + item.stock + ' 件 ｜ 预警级别：' + item.level + '</p>';
+			html += '</li>';
+		}
+		$("#list").empty();
+		$("#list").html(html);
+		$("#alert-count").text("预警数量：" + items.length);
+		$("#status").html("");
+	}
+
+	$(function() {
+		// 仓库切换即时重新加载，由请求序号防护乱序返回
+		$("#warehouse").on("change", function() {
+			loadAlerts($(this).val());
+		});
+
+		// 登录校验：只有校验通过才加载默认仓库的预警数据；未登录时列表区始终为空
+		$.ajax({
+			type: "post",
+			url: "voteSubject_getLoginUser.action",
+			dataType: "json",
+			success: function(data) {
+				if (data.code == 1 && data.obj && data.obj.uname) {
+					$("#loginuser").html(data.obj.uname);
+					loadAlerts($("#warehouse").val());
+				} else {
+					alert("你还没有登录");
+					location.href = "login.html";
+				}
+			}
+		});
+	});
+</script>
+</head>
+<body>
+
+	<div id="header" class="wrap">
+		<img src="images/logo.gif" />
+	</div>
+	<div id="navbar" class="wrap">
+		<div class="profile">
+			您好，<span id="loginuser"></span>
+			 <span class="return"><a href="manage.html">返回列表</a></span>
+		</div>
+	</div>
+
+	<div id="vote" class="wrap">
+		<h2>库存预警看板</h2>
+		<div class="filterbar">
+			仓库：<select id="warehouse" class="input-text">
+				<option value="huadong" selected>华东仓</option>
+				<option value="huanan">华南仓</option>
+			</select>
+			<span id="alert-count"></span>
+		</div>
+		<p class="info" id="status"></p>
+		<ul class="list" id="list">
+
+		</ul>
+	</div>
+	<div id="footer" class="wrap">源辰信息 &copy; 版权所有</div>
+</body>
+</html>
